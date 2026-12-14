@@ -73,12 +73,13 @@ jsDelivr at request time.
   the code drawer (WCAG 2.4.11). `src/wrapper.ts` puts
   `PREVIEW_FOCUS_SCRIPT` first in the preview's hidden `<head>`, and
   `coverPreview` posts it a `nysds-playground:cover` message with the
-  drawer's covered height whenever the stage or drawer resizes, focus
-  enters or leaves the preview, or the preview reloads. The script sets
-  `scroll-padding-bottom`, scrolls a keyboard-focused element out from
-  behind the drawer, and adds out-of-flow room past the end of a slide
-  that can't scroll, only while focus is in the preview. It's serialized
-  with `toString`, so it can't use imports or anything at module scope.
+  drawer's covered height whenever the stage or drawer resizes, or the
+  preview reloads. The script sets `scroll-padding-bottom`, scrolls a
+  keyboard-focused element out from behind the drawer, and adds
+  out-of-flow room past the end of any slide whose content reaches
+  behind the drawer, so mouse and trackpad scrolling reach it too. It's
+  serialized with `toString`, so it can't use imports or anything at
+  module scope.
   `src/preview-focus.test.ts` covers the geometry.
 - `src/version-catalog.ts` and `src/versions.ts`: resolve a requested
   version, including `latest` or one the CDN doesn't list, to a version
@@ -235,8 +236,9 @@ check the preview in a browser — URL routing, deck loading and autosave,
 editor layout switching, presentation key routing, and keeping focus in
 the preview clear of the drawer are easy to break in ways `tsc` won't
 catch. For the last one, tab to something near the bottom of a slide
-with the drawer open, then tab out and confirm the slide looks as it did
-before.
+with the drawer open and confirm it scrolls above the drawer, then
+scroll a slide taller than the preview to its end with the mouse and
+confirm its last line clears the drawer.
 
 The app targets WCAG 2.2 AA. When you add or change UI, keep it
 keyboard-operable with visible focus and no traps, decide where focus

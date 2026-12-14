@@ -14,13 +14,14 @@
  *   scrolling stops above the drawer instead of at the bottom edge.
  * - After keyboard focus moves, it scrolls the focused element up if it still
  *   sits behind the drawer, and again whenever the drawer changes size.
- * - When a slide can't scroll that far, as when it fits the frame exactly, it
- *   adds empty room past the end of the document. The room is out of flow, so
- *   nothing on the slide moves, and it goes away when focus leaves the
- *   preview.
+ * - When the slide's content reaches behind the drawer, it adds empty room
+ *   past the end of the document, so you can scroll the last of the slide up
+ *   above the drawer, with the mouse or the keyboard. The room is out of
+ *   flow, so nothing on the slide moves. When only the room makes the slide
+ *   scroll, the scrollbar stays hidden, so the slide keeps its width.
  *
- * Until something in the preview has keyboard focus, the slide looks exactly
- * as it would without the script. With the drawer hidden, nothing changes.
+ * At the top of the slide, it looks exactly as it would without the script.
+ * With the drawer hidden, nothing changes.
  *
  * The pure helpers here have no DOM dependency, so `src/preview-focus.test.ts`
  * covers them under `node --test`.
@@ -49,8 +50,6 @@ export interface CoverMessage {
    * into its own CSS pixels, in case the two pages are zoomed differently.
    */
   height: number;
-  /** Whether the preview holds the page's focus. */
-  focused: boolean;
 }
 
 /** The vertical extent of a box, as `getBoundingClientRect` reports it. */
@@ -142,6 +141,46 @@ function guardPreviewFocus(type: string, margin: number, reveal: typeof revealDe
     sheet.replaceSync(css);
   };
 
+  // Adds room past the end of the slide when its content reaches behind the
+  // drawer, so scrolling to the end brings the last of it above the drawer.
+  // The room is measured without itself, so the scroll position is saved and
+  // put back in case taking the room away clamped it.
+  const place = (): void => {
+    const root = document.scrollingElement ?? document.documentElement;
+    const top = root.scrollTop;
+    roomStart = -1;
+    paint();
+    if (covered > 0 && document.body) {
+      const overflows = root.scrollHeight > root.clientHeight;
+      const end = overflows
+        ? root.scrollHeight
+        : document.body.getBoundingClientRect().bottom + top;
+      if (end + covered > root.clientHeight) {
+        roomStart = end;
+        hideBar = !overflows;
+        paint();
+      }
+    }
+    if (root.scrollTop !== top) {
+      root.scrollTo({top, behavior: 'instant'});
+    }
+  };
+
+  // The room follows the slide as it grows or shrinks, as when a form shows
+  // more fields.
+  let watching = false;
+  const watch = (): void => {
+    if (watching || !document.body) {
+      return;
+    }
+    watching = true;
+    new ResizeObserver(() => {
+      if (covered > 0) {
+        place();
+      }
+    }).observe(document.body);
+  };
+
   const check = (smooth: boolean): void => {
     if (covered <= 0 || !document.hasFocus()) {
       return;
@@ -182,12 +221,6 @@ function guardPreviewFocus(type: string, margin: number, reveal: typeof revealDe
       }
       node = (node as Element).assignedSlot ?? node.parentNode ?? (node as ShadowRoot).host ?? null;
     }
-    const root = document.scrollingElement ?? document.documentElement;
-    if (roomStart < 0 && delta > root.scrollHeight - root.clientHeight - root.scrollTop) {
-      hideBar = root.scrollHeight <= root.clientHeight;
-      roomStart = root.scrollHeight;
-      paint();
-    }
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     window.scrollBy({top: delta, behavior: smooth && !still ? 'smooth' : 'instant'});
   };
@@ -200,13 +233,8 @@ function guardPreviewFocus(type: string, margin: number, reveal: typeof revealDe
     const height = Number(data.height);
     const scale = height > 0 ? window.innerHeight / height : 1;
     covered = Math.max(0, Number(data.covered) * scale || 0);
-    // Focus has left the preview, or nothing covers it, so the slide goes
-    // back to the way it looks on its own. A "left" message that crossed a
-    // Tab back into the preview is stale, so this page's own focus decides.
-    if (covered <= 0 || (data.focused === false && !document.hasFocus())) {
-      roomStart = -1;
-    }
-    paint();
+    watch();
+    place();
     check(false);
   });
   // Wait a frame, so the browser's own focus scrolling has finished.
@@ -231,9 +259,7 @@ type PreviewElement = HTMLElement & {updateComplete?: Promise<unknown>};
  * when the stage changes size, as it does in presentation mode and when the
  * window resizes. Watching the stage and the drawer catches every one of
  * those, whatever caused it. A rebuild reloads the preview, which starts it
- * from nothing, so each load gets the current value too. Whether the preview
- * holds focus goes along, so the preview can drop its extra room once focus
- * leaves.
+ * from nothing, so each load gets the current value too.
  */
 export function coverPreview(
   preview: PreviewElement,
@@ -266,9 +292,8 @@ export function coverPreview(
       type: COVER_MESSAGE,
       covered: coveredHeight(box, shown ? divider.getBoundingClientRect().top : null),
       height: box.height,
-      focused: document.activeElement === preview,
     };
-    const key = `${message.covered}|${message.height}|${message.focused}`;
+    const key = `${message.covered}|${message.height}`;
     if (!always && key === last) {
       return;
     }
@@ -279,9 +304,6 @@ export function coverPreview(
   const observer = new ResizeObserver(() => send());
   observer.observe(stage);
   observer.observe(drawer);
-  // Focus moving into or out of the preview.
-  document.addEventListener('focusin', () => send(), true);
-  window.addEventListener('blur', () => send());
 
   const attach = (): void => {
     frame = preview.shadowRoot?.querySelector('iframe') ?? null;

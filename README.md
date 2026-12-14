@@ -231,10 +231,10 @@ knowing if you use a keyboard, a screen reader, or speech input:
 - **The preview.** The code drawer covers the bottom of the preview.
   When you tab to something in the preview that's behind the drawer, the
   preview scrolls it into view above the drawer, and keeps it there if
-  the drawer or the window changes size. A slide that fits the frame
-  gets room to scroll only while focus is in the preview, so nothing on
-  it moves until you tab in, and it goes back to how it looked when
-  focus leaves. Content pinned in place, such as an open modal dialog,
+  the drawer or the window changes size. When a slide's content reaches
+  behind the drawer, the preview adds room past the end of the slide, so
+  you can scroll the rest of it into view with the mouse, a trackpad, or
+  the keyboard. Nothing on the slide moves. Content pinned in place, such as an open modal dialog,
   can't scroll; to reach it, hide the drawer or make it shorter, as
   described in [Editing a deck](#editing-a-deck).
 
